@@ -15,6 +15,7 @@ using UnityEngine;
 using IPALogger = IPA.Logging.Logger;
 using BS_Utils.Utilities;
 using BeatSaberMarkupLanguage.Settings;
+using BeatSaberMarkupLanguage.Util;
 
 namespace PerformanceMeter {
     [Plugin(RuntimeOptions.SingleStartInit)]
@@ -41,13 +42,19 @@ namespace PerformanceMeter {
             new GameObject("PerformanceMeterController").AddComponent<PerformanceMeterController>();
             BSEvents.gameSceneLoaded += GameSceneActive;
             SceneManager.activeSceneChanged += ActiveSceneChanged;
-            BSMLSettings.instance.AddSettingsMenu("PerformanceMeter", "PerformanceMeter.Settings", Settings.instance);
+            // BSML's settings singleton isn't available until the main menu is set up.
+            MainMenuAwaiter.MainMenuInitializing += MainMenuInit;
+        }
+
+        void MainMenuInit() {
+            BSMLSettings.Instance.AddSettingsMenu("PerformanceMeter", "PerformanceMeter.Settings.bsml", Settings.instance);
         }
 
         [OnExit]
         public void OnApplicationQuit() {
             Logger.log.Debug("OnApplicationQuit");
             BSEvents.gameSceneActive -= GameSceneActive;
+            MainMenuAwaiter.MainMenuInitializing -= MainMenuInit;
             SceneManager.activeSceneChanged -= ActiveSceneChanged;
         }
 
