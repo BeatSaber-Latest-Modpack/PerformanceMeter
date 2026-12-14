@@ -52,7 +52,7 @@ namespace PerformanceMeter {
         [OnExit]
         public void OnApplicationQuit() {
             Logger.log.Debug("OnApplicationQuit");
-            BSEvents.gameSceneActive -= GameSceneActive;
+            BSEvents.gameSceneLoaded -= GameSceneActive;
             MainMenuAwaiter.MainMenuInitializing -= MainMenuInit;
             BSEvents.LevelFinished -= LevelFinished;
         }
