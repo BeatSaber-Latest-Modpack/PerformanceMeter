@@ -445,7 +445,7 @@ namespace PerformanceMeter {
         private void NoteHit(NoteController controller, in NoteCutInfo info) {
             PluginConfig.MeasurementSide side = PluginConfig.Instance.side;
             if (side == PluginConfig.MeasurementSide.Both || (side == PluginConfig.MeasurementSide.Left && info.saberType == SaberType.SaberA) || (side == PluginConfig.MeasurementSide.Right && info.saberType == SaberType.SaberB)) {
-                if (info.noteData == null) {
+                if (!HasCutScore(controller, info)) {
                     RecordHitValue(null, controller.noteData, null);
                 } else {
                     ScoreFinishEventHandler handler = new ScoreFinishEventHandler(this, controller.noteData, false);
@@ -456,7 +456,7 @@ namespace PerformanceMeter {
             }
             side = PluginConfig.Instance.secondarySide;
             if (side == PluginConfig.MeasurementSide.Both || (side == PluginConfig.MeasurementSide.Left && info.saberType == SaberType.SaberA) || (side == PluginConfig.MeasurementSide.Right && info.saberType == SaberType.SaberB)) {
-                if (info.noteData == null) {
+                if (!HasCutScore(controller, info)) {
                     RecordHitValueSecondary(null, controller.noteData, null);
                 } else {
                     ScoreFinishEventHandler handler = new ScoreFinishEventHandler(this, controller.noteData, true);
@@ -465,6 +465,15 @@ namespace PerformanceMeter {
                     buf.RegisterDidFinishReceiver(handler);
                 }
             }
+        }
+
+        // Bombs and Ignore/NoScore notes have no score definition (CutScoreBuffer.Init would throw),
+        // and bad cuts don't award a cut score, so treat them like misses.
+        private static bool HasCutScore(NoteController controller, in NoteCutInfo info) {
+            NoteData data = info.noteData ?? controller.noteData;
+            if (data == null || !info.allIsOK)
+                return false;
+            return data.scoringType != NoteData.ScoringType.Ignore && data.scoringType != NoteData.ScoringType.NoScore;
         }
 
         private void NoteMiss(NoteController controller) {
