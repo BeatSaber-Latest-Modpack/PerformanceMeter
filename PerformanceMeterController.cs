@@ -150,8 +150,10 @@ namespace PerformanceMeter {
             graphObj.transform.SetParent(graphMask.transform);
             graphObj.transform.name = "GraphContainer";
 
-            bool hasPrimary = PluginConfig.Instance.mode != PluginConfig.MeasurementMode.None && energyList.Count > 0;
-            bool hasSecondary = PluginConfig.Instance.secondaryMode != PluginConfig.MeasurementMode.None && secondaryEnergyList.Count > 0;
+            // Need at least two points (i.e. one recorded note) to draw anything; Energy mode starts with a
+            // seed point, so a level with no notes would otherwise give a zero-width graph.
+            bool hasPrimary = PluginConfig.Instance.mode != PluginConfig.MeasurementMode.None && energyList.Count > 1;
+            bool hasSecondary = PluginConfig.Instance.secondaryMode != PluginConfig.MeasurementMode.None && secondaryEnergyList.Count > 1;
 
             if (!hasPrimary && !hasSecondary) {
                 GameObject textObj3 = new GameObject("Label");
