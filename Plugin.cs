@@ -10,7 +10,6 @@
 
 using IPA;
 using IPA.Config.Stores;
-using UnityEngine.SceneManagement;
 using UnityEngine;
 using IPALogger = IPA.Logging.Logger;
 using BS_Utils.Utilities;
@@ -41,7 +40,7 @@ namespace PerformanceMeter {
             Logger.log.Debug("OnApplicationStart");
             new GameObject("PerformanceMeterController").AddComponent<PerformanceMeterController>();
             BSEvents.gameSceneLoaded += GameSceneActive;
-            SceneManager.activeSceneChanged += ActiveSceneChanged;
+            BSEvents.LevelFinished += LevelFinished;
             // BSML's settings singleton isn't available until the main menu is set up.
             MainMenuAwaiter.MainMenuInitializing += MainMenuInit;
         }
@@ -55,7 +54,7 @@ namespace PerformanceMeter {
             Logger.log.Debug("OnApplicationQuit");
             BSEvents.gameSceneActive -= GameSceneActive;
             MainMenuAwaiter.MainMenuInitializing -= MainMenuInit;
-            SceneManager.activeSceneChanged -= ActiveSceneChanged;
+            BSEvents.LevelFinished -= LevelFinished;
         }
 
         void GameSceneActive() {
@@ -63,9 +62,9 @@ namespace PerformanceMeter {
                 PerformanceMeterController.instance.GetControllers();
         }
 
-        void ActiveSceneChanged(Scene oldScene, Scene newScene) {
-            if (PluginConfig.Instance.enabled && newScene.name == "MainMenu")
-                PerformanceMeterController.instance.ShowResults();
+        void LevelFinished(object sender, LevelFinishedEventArgs args) {
+            if (PluginConfig.Instance.enabled)
+                PerformanceMeterController.instance.OnLevelFinished(args);
         }
     }
 

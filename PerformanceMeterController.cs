@@ -17,6 +17,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
 using TMPro;
+using UnityEngine.SceneManagement;
+using BS_Utils.Utilities;
 
 namespace PerformanceMeter {
     public struct Pair<T, U> {
@@ -41,21 +43,48 @@ namespace PerformanceMeter {
         GameEnergyCounter energyCounter;
         RelativeScoreAndImmediateRankCounter rankCounter;
         AudioTimeSyncController audioController;
-        PauseController pauseController;
         GameObject panel;
-        ILevelEndActions endActions;
-        bool levelOk = false;
-        bool levelNotOk = false;
+        bool isCampaign = false;
+        bool tracking = false;
+        Coroutine showResultsRoutine;
         static readonly FieldInfo _beatmapObjectManager = typeof(ScoreController).GetField("_beatmapObjectManager", BindingFlags.NonPublic | BindingFlags.Instance);
         static readonly FieldInfo _comboController = typeof(ComboUIController).GetField("_comboController", BindingFlags.NonPublic | BindingFlags.Instance);
-        static readonly FieldInfo StandardLevelGameplayManager_pauseController = typeof(StandardLevelGameplayManager).GetField("_pauseController", BindingFlags.NonPublic | BindingFlags.Instance);
-        static readonly FieldInfo MissionLevelGameplayManager_pauseController = typeof(MissionLevelGameplayManager).GetField("_pauseController", BindingFlags.NonPublic | BindingFlags.Instance);
 
-        public void ShowResults() {
-            if (!levelOk || levelNotOk)
+        /// <summary>
+        /// Called (via BS_Utils) whenever a level ends, regardless of how it ended. Only cleared or
+        /// failed solo/campaign levels show the graph; quitting, restarting and multiplayer don't.
+        /// </summary>
+        public void OnLevelFinished(LevelFinishedEventArgs args) {
+            bool wasTracking = tracking;
+            StopTracking();
+            if (!wasTracking || !(args is LevelFinishedWithResultsEventArgs withResults) || withResults.CompletionResults == null)
                 return;
-            levelOk = false;
-            levelNotOk = false;
+            if (args.LevelType != LevelType.SoloParty && args.LevelType != LevelType.Campaign)
+                return;
+
+            LevelCompletionResults results = withResults.CompletionResults;
+            if (results.levelEndAction != LevelCompletionResults.LevelEndAction.None)
+                return; // quit or restart
+            if (results.levelEndStateType != LevelCompletionResults.LevelEndStateType.Cleared &&
+                results.levelEndStateType != LevelCompletionResults.LevelEndStateType.Failed)
+                return;
+
+            isCampaign = args.LevelType == LevelType.Campaign;
+            if (showResultsRoutine != null)
+                StopCoroutine(showResultsRoutine);
+            showResultsRoutine = StartCoroutine(ShowResultsWhenInMenu());
+        }
+
+        // The finish event can fire while the game scene is still active; anything created then would be
+        // destroyed with that scene, so wait until the menu is the active scene again.
+        IEnumerator ShowResultsWhenInMenu() {
+            while (SceneManager.GetActiveScene().name != "MainMenu")
+                yield return null;
+            showResultsRoutine = null;
+            ShowResults();
+        }
+
+        void ShowResults() {
             Logger.log.Debug("Found " + energyList.Count() + " primary notes, " + secondaryEnergyList.Count() + " secondary notes");
 
             panel = new GameObject("PerformanceMeter");
@@ -182,7 +211,7 @@ namespace PerformanceMeter {
         }
 
         IEnumerator WaitForMenu(GameObject graphObj, GameObject graphMask) {
-            if (endActions is StandardLevelGameplayManager) {
+            if (!isCampaign) {
                 ResultsViewController resultsController = null;
                 do {
                     resultsController = Resources.FindObjectsOfTypeAll<ResultsViewController>().LastOrDefault();
@@ -237,8 +266,6 @@ namespace PerformanceMeter {
                 energyCounter = null;
                 rankCounter = null;
                 audioController = null;
-                endActions = null;
-                pauseController = null;
             }
             if (vc != null) {
                 vc.continueButtonPressedEvent -= DismissGraph;
@@ -255,9 +282,12 @@ namespace PerformanceMeter {
         }
 
         public void GetControllers() {
+            StopTracking();
+            if (showResultsRoutine != null) {
+                StopCoroutine(showResultsRoutine);
+                showResultsRoutine = null;
+            }
             DismissGraph(null);
-            levelOk = false;
-            levelNotOk = false;
             averageHitValue = 0.0f;
             averageHitValueSize = 0;
             secondaryAverageHitValue = 0.0f;
@@ -266,6 +296,14 @@ namespace PerformanceMeter {
             secondaryEnergyList.Clear();
             misses.Clear();
             
+            // Only solo/party and campaign levels are supported; multiplayer has a different gameplay
+            // setup (and its results never show the graph anyway).
+            BS_Utils.Gameplay.Mode levelMode = BS_Utils.Plugin.LevelData.Mode;
+            if (levelMode != BS_Utils.Gameplay.Mode.Standard && levelMode != BS_Utils.Gameplay.Mode.Mission) {
+                Logger.log.Debug($"Not tracking this level (mode: {levelMode})");
+                return;
+            }
+
             if (PluginConfig.Instance.mode == PluginConfig.MeasurementMode.Energy)
                 energyList.Add(new Pair<float, float>(0.0f, 0.5f));
             if (PluginConfig.Instance.secondaryMode == PluginConfig.MeasurementMode.Energy)
@@ -276,21 +314,19 @@ namespace PerformanceMeter {
             energyCounter = Resources.FindObjectsOfTypeAll<GameEnergyCounter>().LastOrDefault();
             rankCounter = Resources.FindObjectsOfTypeAll<RelativeScoreAndImmediateRankCounter>().LastOrDefault();
             audioController = Resources.FindObjectsOfTypeAll<AudioTimeSyncController>().LastOrDefault();
-            endActions = Resources.FindObjectsOfTypeAll<StandardLevelGameplayManager>().LastOrDefault();
-            if (endActions == null)
-                endActions = Resources.FindObjectsOfTypeAll<MissionLevelGameplayManager>().LastOrDefault();
 
-            if (endActions != null && scoreController != null && energyCounter != null && rankCounter != null && audioController != null && comboUIController != null) {
+            objectManager = null;
+            comboController = null;
+            if (scoreController != null && comboUIController != null) {
                 objectManager = (BeatmapObjectManager)_beatmapObjectManager.GetValue(scoreController);
-                comboController = (ComboController)_comboController.GetValue(comboUIController);
+                comboController = _comboController.GetValue(comboUIController) as IComboController;
+            }
+
+            if (objectManager != null && comboController != null && energyCounter != null && rankCounter != null && audioController != null) {
                 objectManager.noteWasCutEvent += NoteHit;
                 objectManager.noteWasMissedEvent += NoteMiss;
                 comboController.comboBreakingEventHappenedEvent += ComboBreak;
-                endActions.levelFinishedEvent += LevelFinished;
-                endActions.levelFailedEvent += LevelFinished;
-                if (endActions is StandardLevelGameplayManager) pauseController = (PauseController)StandardLevelGameplayManager_pauseController.GetValue(endActions);
-                else pauseController = (PauseController)MissionLevelGameplayManager_pauseController.GetValue(endActions);
-                pauseController.didReturnToMenuEvent += LevelExit;
+                tracking = true;
                 Logger.log.Debug("PerformanceMeter reloaded successfully");
             } else {
                 Logger.log.Error("Could not reload PerformanceMeter. This may occur when playing online - if so, disregard this message.");
@@ -300,8 +336,6 @@ namespace PerformanceMeter {
                 energyCounter = null;
                 rankCounter = null;
                 audioController = null;
-                endActions = null;
-                pauseController = null;
             }
         }
 
@@ -430,20 +464,16 @@ namespace PerformanceMeter {
             misses.Add(audioController.songTime);
         }
 
-        private void LevelFinished() {
-            if (objectManager != null && energyCounter != null && rankCounter != null && endActions != null) {
-                levelOk = true;
+        private void StopTracking() {
+            if (!tracking)
+                return;
+            tracking = false;
+            if (objectManager != null) {
                 objectManager.noteWasCutEvent -= NoteHit;
                 objectManager.noteWasMissedEvent -= NoteMiss;
-                comboController.comboBreakingEventHappenedEvent -= ComboBreak;
-                endActions.levelFinishedEvent -= LevelFinished;
-                endActions.levelFailedEvent -= LevelFinished;
-                pauseController.didReturnToMenuEvent -= LevelExit;
             }
-        }
-
-        private void LevelExit() {
-            if (!levelOk) levelNotOk = true;
+            if (comboController != null)
+                comboController.comboBreakingEventHappenedEvent -= ComboBreak;
         }
 
         #region Monobehaviour Messages
