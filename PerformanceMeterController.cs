@@ -15,7 +15,6 @@ using System.Linq;
 using System;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.XR;
 using TMPro;
 using UnityEngine.SceneManagement;
 using BS_Utils.Utilities;
@@ -242,21 +241,30 @@ namespace PerformanceMeter {
             if (PluginConfig.Instance.animationDuration <= 0f)
                 yield break;
 
-            float fps = XRDevice.refreshRate;            
-            float steps = fps * PluginConfig.Instance.animationDuration;
-            Vector3 posDelta = new Vector3(0.5f / steps, 0f, 0f);
-            Vector2 sizeDelta = new Vector2(1f / steps, 0f);
-            graphMask.GetComponent<RectTransform>().sizeDelta = new Vector2(0.0f, 0.45f);
-            graphMask.GetComponent<RectTransform>().localPosition -= posDelta * steps;
-            graphObj.GetComponent<RectTransform>().localPosition += posDelta * steps;
-            for (int s = 1; s <= steps; s++) {
-                if (panel == null)
+            // Time-based reveal (XRDevice.refreshRate is deprecated and may report 0 on OpenXR,
+            // which would leave the graph permanently hidden).
+            float duration = PluginConfig.Instance.animationDuration;
+            RectTransform maskRect = graphMask.GetComponent<RectTransform>();
+            RectTransform graphRect = graphObj.GetComponent<RectTransform>();
+            Vector3 maskEnd = maskRect.localPosition;
+            Vector3 graphEnd = graphRect.localPosition;
+            Vector3 halfWidth = new Vector3(0.5f, 0f, 0f);
+            float elapsed = 0f;
+            while (elapsed < duration) {
+                if (panel == null || maskRect == null || graphRect == null)
                     yield break;
-                graphMask.GetComponent<RectTransform>().sizeDelta += sizeDelta;
-                graphMask.GetComponent<RectTransform>().localPosition += posDelta;
-                graphObj.GetComponent<RectTransform>().localPosition -= posDelta;
-                yield return new WaitForSeconds(1f / fps);
+                float t = elapsed / duration;
+                maskRect.sizeDelta = new Vector2(t, 0.45f);
+                maskRect.localPosition = maskEnd - halfWidth * (1f - t);
+                graphRect.localPosition = graphEnd + halfWidth * (1f - t);
+                yield return null;
+                elapsed += Time.deltaTime;
             }
+            if (maskRect == null || graphRect == null)
+                yield break;
+            maskRect.sizeDelta = new Vector2(1f, 0.45f);
+            maskRect.localPosition = maskEnd;
+            graphRect.localPosition = graphEnd;
         }
 
         void DismissGraph(ResultsViewController vc) {
