@@ -102,7 +102,10 @@ namespace PerformanceMeter {
             imageObj.transform.SetParent(canvas.transform);
             imageObj.transform.Rotate(22.5f, 0, 0, Space.World);
             Image img = imageObj.AddComponent<Image>();
-            img.color = new Color(0.1f, 0.1f, 0.1f, 0.25f);
+            // Beat Saber uses the UI alpha channel for bloom; without the no-glow material the
+            // background and lines render washed out and glowing.
+            img.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
+            img.color = new Color(0.05f, 0.05f, 0.05f, 0.9f);
             img.GetComponent<RectTransform>().localPosition = new Vector3(0.0f, 0.0f, 0.0f);
             img.GetComponent<RectTransform>().sizeDelta = new Vector2(1.0f, 0.6f);
 
@@ -195,6 +198,7 @@ namespace PerformanceMeter {
                     var gameObject = new GameObject("DotConnection", typeof(Image));
                     gameObject.transform.SetParent(GraphTransform, false);
                     var image = gameObject.GetComponent<Image>();
+                    image.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
                     image.color = new Color(0.5f, 0.5f, 0.5f, 0.75f);
                     var rectTransform = gameObject.GetComponent<RectTransform>();
                     var dir = (dotPositionB - dotPositionA).normalized;

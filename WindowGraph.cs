@@ -60,6 +60,7 @@ namespace PerformanceMeter {
             gameObject.transform.SetParent(GraphContainer, false);
             var image = gameObject.GetComponent<Image>();
 
+            image.material = BeatSaberMarkupLanguage.Utilities.ImageResources.NoGlowMat;
             image.color = dotColor(dotPositionRange);
             image.enabled = true;
             var rectTransform = gameObject.GetComponent<RectTransform>();
