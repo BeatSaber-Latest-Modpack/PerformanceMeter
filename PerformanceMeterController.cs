@@ -380,13 +380,13 @@ namespace PerformanceMeter {
                     if (score == null)
                         return;
 
-                    newEnergy = score.cutScore / 115.0f;
+                    newEnergy = NormalizedCutScore(score);
                     break;
                 case PluginConfig.MeasurementMode.AvgCutValue:
                     if (score == null)
                         return;
 
-                    averageHitValue = ((averageHitValue * averageHitValueSize) + score.cutScore / 115.0f) / ++averageHitValueSize;
+                    averageHitValue = ((averageHitValue * averageHitValueSize) + NormalizedCutScore(score)) / ++averageHitValueSize;
                     newEnergy = averageHitValue;
                     break;
                 default:
@@ -420,13 +420,13 @@ namespace PerformanceMeter {
                     if (score == null)
                         return;
                     
-                    newEnergy = score.cutScore / 115.0f;
+                    newEnergy = NormalizedCutScore(score);
                     break;
                 case PluginConfig.MeasurementMode.AvgCutValue:
                     if (score == null)
                         return;
 
-                    secondaryAverageHitValue = ((secondaryAverageHitValue * secondaryAverageHitValueSize) + score.cutScore / 115.0f) / ++secondaryAverageHitValueSize;
+                    secondaryAverageHitValue = ((secondaryAverageHitValue * secondaryAverageHitValueSize) + NormalizedCutScore(score)) / ++secondaryAverageHitValueSize;
                     newEnergy = secondaryAverageHitValue;
                     break;
                 default:
@@ -474,6 +474,11 @@ namespace PerformanceMeter {
             if (data == null || !info.allIsOK)
                 return false;
             return data.scoringType != NoteData.ScoringType.Ignore && data.scoringType != NoteData.ScoringType.NoScore;
+        }
+
+        private static float NormalizedCutScore(CutScoreBuffer score) {
+            int max = score.maxPossibleCutScore;
+            return max > 0 ? (float)score.cutScore / max : 0f;
         }
 
         private void NoteMiss(NoteController controller) {
